@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bingo Game (Multi-Mode)</title>
+  <style>
+    :root {
+      --bg: #0f1724;
+      --accent: #22c1c3;
+      --muted: #94a3b8;
+      --white: #e6eef8;
+      font-family: Inter, system-ui, sans-serif;
+      font-size: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--white);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      padding: 10px;
+    }
+
+    h1 {
+      font-size: 1.3rem;
+      margin: 8px 0;
+      color: var(--accent)
+    }
+
+    .display {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin: 10px 0
+    }
+
+    .big-number {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #042626;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 2rem;
+      box-shadow: 0 4px 12px rgba(34, 193, 195, 0.2)
+    }
+
+    .controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin: 8px 0
+    }
+
+    button,
+    select {
+      background: rgba(255, 255, 255, 0.05);
+      border: none;
+      color: var(--white);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem
+    }
+
+    button.primary {
+      background: linear-gradient(90deg, var(--accent), #2bbaba);
+      color: #042626
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed
+    }
+
+    .small {
+      font-size: 0.8rem;
+      color: var(--muted)
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+      gap: 4px;
+      margin-top: 10px;
+      width: 100%;
+      max-width: 300px
+    }
+
+    .cell {
+      aspect-ratio: 1/1;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 0.9rem
+    }
+
+    .cell.drawn {
+      background: rgba(255, 255, 255, 0.15);
+      text-decoration: line-through;
+      color: var(--muted)
+    }
+
+    .cell.current {
+      outline: 2px solid rgba(34, 193, 195, 0.3)
+    }
+
+    .history {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: center;
+      margin-top: 6px
+    }
+
+    .chip {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem
+    }
+
+    @media (max-width:480px) {
+      body {
+        padding: 6px
+      }
+
+      .big-number {
+        width: 70px;
+        height: 70px;
+        font-size: 1.8rem
+      }
+
+      button,
+      select {
+        font-size: 0.8rem;
+        padding: 5px 8px
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Bingo Game</h1>
+  <div class="display">
+    <div class="big-number" id="current">—</div>
+    <div class="controls">
+      <select id="modeSelect">
+        <option value="9">1–9</option>
+        <option value="15">1–15</option>
+        <option value="20">1–20</option>
+        <option value="25">1–25</option>
+        <option value="50">1–50</option>
+        <option value="75" selected>1–75</option>
+        <option value="80">1–80</option>
+        <option value="90">1–90</option>
+        <option value="100">1–100</option>
+        <option value="150">1–150</option>
+      </select>
+      <button id="drawBtn" class="primary">Draw</button>
+      <button id="autoToggle">Auto</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="small">Remaining: <span id="remaining">—</span> · Drawn: <span id="drawnCount">0</span></div>
+  </div>
+
+  <div class="history" id="history"></div>
+  <div class="grid" id="board"></div>
+
+  <script>
+    let TOTAL = 75;
+    let pool = [], drawn = [], current = null, autoTimer = null;
+    const currentEl = document.getElementById('current');
+    const drawBtn = document.getElementById('drawBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const board = document.getElementById('board');
+    const remainingEl = document.getElementById('remaining');
+    const drawnCountEl = document.getElementById('drawnCount');
+    const historyEl = document.getElementById('history');
+    const autoToggle = document.getElementById('autoToggle');
+    const modeSelect = document.getElementById('modeSelect');
+
+    function shuffle(a) {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+    }
+
+    function makePool() {
+      pool = Array.from({ length: TOTAL }, (_, i) => i + 1);
+      shuffle(pool);
+      drawn = [];
+      current = null;
+      renderBoard();
+      updateStats();
+      renderHistory();
+    }
+
+    function drawOne() {
+      if (pool.length === 0) return;
+      const v = pool.shift();
+      drawn.unshift(v);
+      current = v;
+      update();
+    }
+
+    function update() {
+      updateStats();
+      highlight(current);
+      renderHistory();
+      animate();
+      if (pool.length === 0) stopAuto();
+    }
+
+    function updateStats() {
+      remainingEl.textContent = pool.length;
+      drawnCountEl.textContent = drawn.length;
+    }
+
+    function renderBoard() {
+      board.innerHTML = '';
+      for (let i = 1; i <= TOTAL; i++) {
+        const c = document.createElement('div');
+        c.className = 'cell';
+        c.textContent = i;
+        c.onclick = () => {
+          if (drawn.includes(i)) return;
+          const idx = pool.indexOf(i);
+          if (idx !== -1) {
+            pool.splice(idx, 1);
+            drawn.unshift(i);
+            current = i;
+            update();
+          }
+        };
+        board.appendChild(c);
+      }
+      refreshMarks();
+    }
+
+    function refreshMarks() {
+      for (const cell of board.children) {
+        const n = +cell.textContent;
+        cell.classList.remove('drawn', 'current');
+        if (drawn.includes(n)) cell.classList.add('drawn');
+        if (n === current) cell.classList.add('current');
+      }
+      currentEl.textContent = current ?? '—';
+    }
+
+    function highlight(n) {
+      currentEl.textContent = n;
+      refreshMarks();
+    }
+
+    function renderHistory() {
+      historyEl.innerHTML = '';
+      for (const n of drawn.slice(0, 8)) {
+        const s = document.createElement('div');
+        s.className = 'chip';
+        s.textContent = n;
+        historyEl.appendChild(s);
+      }
+    }
+
+    function startAuto() {
+      if (autoTimer) return;
+      autoTimer = setInterval(() => {
+        if (pool.length === 0) {
+          stopAuto();
+          return;
+        }
+        drawOne();
+      }, 2000);
+      autoToggle.textContent = 'Stop';
+    }
+
+    function stopAuto() {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      autoToggle.textContent = 'Auto';
+    }
+
+    function animate() {
+      currentEl.animate([
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.1)' },
+        { transform: 'scale(1)' }
+      ], { duration: 300 });
+    }
+
+    drawBtn.onclick = () => drawOne();
+    resetBtn.onclick = () => {
+      if (confirm('Are you sure you want to reset?')) {
+        stopAuto();
+        makePool();
+      }
+    };
+    autoToggle.onclick = () => {
+      autoTimer ? stopAuto() : startAuto();
+    };
+
+    modeSelect.onchange = () => {
+      TOTAL = parseInt(modeSelect.value);
+      stopAuto();
+      makePool();
+    };
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        drawBtn.click();
+      }
+    });
+
+    makePool();
+  </script>
+</body>
+
+</html>
