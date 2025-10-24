@@ -157,12 +157,92 @@
         padding: 5px 8px
       }
     }
+    @keyframes jarDrop {
+  0% {
+    transform: translateY(-100px) scale(0.6) rotate(-10deg);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(10px) scale(1.1) rotate(5deg);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-5px) scale(0.95);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.big-number.jar-anim {
+  animation: jarDrop 0.8s cubic-bezier(0.25, 1.5, 0.5, 1) forwards;
+}
+
+.jar {
+  position: absolute;
+  top: 120px; /* Adjust as needed */
+  right: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px;
+  min-height: 60px;
+  width: 200px;
+  max-height: 70vh;
+  overflow-y: auto;
+  box-shadow: inset 0 -4px 10px rgba(255, 255, 255, 0.05);
+}
+.game-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+
+.ball {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--accent), #2bbaba);
+  color: #042626;
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ballDrop 0.5s ease-out;
+  box-shadow: 0 2px 6px rgba(34, 193, 195, 0.3);
+}
+
+@keyframes ballDrop {
+  0% {
+    transform: translateY(-20px) scale(0.8);
+    opacity: 0;
+  }
+  80% {
+    transform: translateY(4px) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+
   </style>
 </head>
 
 <body>
   <h1>Bingo Game</h1>
   <div class="display">
+      <h2 style="margin-top:10px;color:var(--accent);font-size:1rem;">Drawn Numbers</h2>
+  <div id="jar" class="jar"></div>
+
     <div class="big-number" id="current">—</div>
     <div class="controls">
       <select id="modeSelect">
@@ -187,155 +267,180 @@
   <div class="history" id="history"></div>
   <div class="grid" id="board"></div>
 
-  <script>
-    let TOTAL = 75;
-    let pool = [], drawn = [], current = null, autoTimer = null;
-    const currentEl = document.getElementById('current');
-    const drawBtn = document.getElementById('drawBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const board = document.getElementById('board');
-    const remainingEl = document.getElementById('remaining');
-    const drawnCountEl = document.getElementById('drawnCount');
-    const historyEl = document.getElementById('history');
-    const autoToggle = document.getElementById('autoToggle');
-    const modeSelect = document.getElementById('modeSelect');
+ <script>
+  let TOTAL = 75;
+  let pool = [], drawn = [], current = null, autoTimer = null;
+  const currentEl = document.getElementById('current');
+  const drawBtn = document.getElementById('drawBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const board = document.getElementById('board');
+  const remainingEl = document.getElementById('remaining');
+  const drawnCountEl = document.getElementById('drawnCount');
+  const historyEl = document.getElementById('history');
+  const autoToggle = document.getElementById('autoToggle');
+  const modeSelect = document.getElementById('modeSelect');
+  const jarEl = document.getElementById('jar');
 
-    function shuffle(a) {
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
     }
+  }
 
-    function makePool() {
-      pool = Array.from({ length: TOTAL }, (_, i) => i + 1);
-      shuffle(pool);
-      drawn = [];
-      current = null;
-      renderBoard();
-      updateStats();
-      renderHistory();
-    }
+  function makePool() {
+    pool = Array.from({ length: TOTAL }, (_, i) => i + 1);
+    shuffle(pool);
+    drawn = [];
+    current = null;
+    renderBoard();
+    updateStats();
+    renderHistory();
+    renderJar();
+  }
 
-    function drawOne() {
-      if (pool.length === 0) return;
-      const v = pool.shift();
-      drawn.unshift(v);
-      current = v;
-      update();
-    }
+  function drawOne() {
+    if (pool.length === 0) return;
+    const v = pool.shift();
+    drawn.unshift(v);
+    current = v;
+    update();
+  }
 
-    function update() {
-      updateStats();
-      highlight(current);
-      renderHistory();
-      animate();
-      if (pool.length === 0) stopAuto();
-    }
+  function update() {
+    updateStats();
+    highlight(current);
+    renderHistory();
+    addToJar(current);
+    animateJar();
+    if (pool.length === 0) stopAuto();
+  }
 
-    function updateStats() {
-      remainingEl.textContent = pool.length;
-      drawnCountEl.textContent = drawn.length;
-    }
+  function updateStats() {
+    remainingEl.textContent = pool.length;
+    drawnCountEl.textContent = drawn.length;
+  }
 
-    function renderBoard() {
-      board.innerHTML = '';
-      for (let i = 1; i <= TOTAL; i++) {
-        const c = document.createElement('div');
-        c.className = 'cell';
-        c.textContent = i;
-        c.onclick = () => {
-          if (drawn.includes(i)) return;
-          const idx = pool.indexOf(i);
-          if (idx !== -1) {
-            pool.splice(idx, 1);
-            drawn.unshift(i);
-            current = i;
-            update();
-          }
-        };
-        board.appendChild(c);
-      }
-      refreshMarks();
-    }
+  function getLetter(n) {
+    const letters = ["B", "I", "N", "G", "O"];
+    const range = Math.ceil(TOTAL / 5);
+    const index = Math.min(Math.floor((n - 1) / range), 4);
+    return letters[index];
+  }
 
-    function refreshMarks() {
-      for (const cell of board.children) {
-        const n = +cell.textContent;
-        cell.classList.remove('drawn', 'current');
-        if (drawn.includes(n)) cell.classList.add('drawn');
-        if (n === current) cell.classList.add('current');
-      }
-      currentEl.textContent = current ?? '—';
-    }
-
-    function highlight(n) {
-      currentEl.textContent = n;
-      refreshMarks();
-    }
-
-    function renderHistory() {
-      historyEl.innerHTML = '';
-      for (const n of drawn.slice(0, 8)) {
-        const s = document.createElement('div');
-        s.className = 'chip';
-        s.textContent = n;
-        historyEl.appendChild(s);
-      }
-    }
-
-    function startAuto() {
-      if (autoTimer) return;
-      autoTimer = setInterval(() => {
-        if (pool.length === 0) {
-          stopAuto();
-          return;
+  function renderBoard() {
+    board.innerHTML = '';
+    for (let i = 1; i <= TOTAL; i++) {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.textContent = i;
+      c.onclick = () => {
+        if (drawn.includes(i)) return;
+        const idx = pool.indexOf(i);
+        if (idx !== -1) {
+          pool.splice(idx, 1);
+          drawn.unshift(i);
+          current = i;
+          update();
         }
-        drawOne();
-      }, 2000);
-      autoToggle.textContent = 'Stop';
+      };
+      board.appendChild(c);
     }
+    refreshMarks();
+  }
 
-    function stopAuto() {
-      clearInterval(autoTimer);
-      autoTimer = null;
-      autoToggle.textContent = 'Auto';
+  function refreshMarks() {
+    for (const cell of board.children) {
+      const n = +cell.textContent;
+      cell.classList.remove('drawn', 'current');
+      if (drawn.includes(n)) cell.classList.add('drawn');
+      if (n === current) cell.classList.add('current');
     }
+    currentEl.textContent = current ? `${getLetter(current)} ${current}` : '—';
+  }
 
-    function animate() {
-      currentEl.animate([
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.1)' },
-        { transform: 'scale(1)' }
-      ], { duration: 300 });
+  function highlight(n) {
+    currentEl.textContent = `${getLetter(n)} ${n}`;
+    refreshMarks();
+  }
+
+  function renderHistory() {
+    historyEl.innerHTML = '';
+    for (const n of drawn.slice(0, 8)) {
+      const s = document.createElement('div');
+      s.className = 'chip';
+      s.textContent = `${getLetter(n)} ${n}`;
+      historyEl.appendChild(s);
     }
+  }
 
-    drawBtn.onclick = () => drawOne();
-    resetBtn.onclick = () => {
-      if (confirm('Are you sure you want to reset?')) {
+  // 🧩 Jar feature
+  function renderJar() {
+    jarEl.innerHTML = '';
+    drawn.slice().reverse().forEach(n => addToJar(n, false));
+  }
+
+  function addToJar(n, animate = true) {
+    const b = document.createElement('div');
+    b.className = 'ball';
+    b.textContent = n;
+    if (!animate) b.style.animation = 'none';
+    jarEl.prepend(b);
+  }
+
+  function startAuto() {
+    if (autoTimer) return;
+    autoTimer = setInterval(() => {
+      if (pool.length === 0) {
         stopAuto();
-        makePool();
+        return;
       }
-    };
-    autoToggle.onclick = () => {
-      autoTimer ? stopAuto() : startAuto();
-    };
+      drawOne();
+    }, 2000);
+    autoToggle.textContent = 'Stop';
+  }
 
-    modeSelect.onchange = () => {
-      TOTAL = parseInt(modeSelect.value);
+  function stopAuto() {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    autoToggle.textContent = 'Auto';
+  }
+
+  function animateJar() {
+    currentEl.classList.remove('jar-anim');
+    void currentEl.offsetWidth; // restart animation
+    currentEl.classList.add('jar-anim');
+  }
+
+  drawBtn.onclick = () => drawOne();
+  resetBtn.onclick = () => {
+    if (confirm('Are you sure you want to reset?')) {
       stopAuto();
       makePool();
-    };
+    }
+  };
+  autoToggle.onclick = () => {
+    autoTimer ? stopAuto() : startAuto();
+  };
 
-    window.addEventListener('keydown', e => {
-      if (e.code === 'Space') {
-        e.preventDefault();
-        drawBtn.click();
-      }
-    });
-
+  modeSelect.onchange = () => {
+    TOTAL = parseInt(modeSelect.value);
+    stopAuto();
     makePool();
-  </script>
+  };
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      drawBtn.click();
+    }
+  });
+
+  makePool();
+</script>
+
+
+
 </body>
 
 </html>
